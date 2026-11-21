@@ -243,14 +243,14 @@ function MetodosPagoCard({ tienesSucs, bodegas, tabMp, setTabMp, expandedMp, set
   mpActivos: { totalSuc: number; sorted: [string, number][] }
   getMpLabel: (id: string) => string
   drillVentas: Venta[]
-  sucActiva: DashboardStats['sucursales'][number] | null
+  sucActiva: { nombre: string } | null
 }) {
   return (
     <div style={{ background: C.card, border: `0.5px solid ${C.border}`, borderRadius: 12, overflow: 'hidden' }}>
       <div style={{ padding: '12px 14px 0' }}>
         <SectionLabel text="Métodos de pago" />
         {tienesSucs && bodegas.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${bodegas.length}, 1fr)`, borderBottom: `0.5px solid ${C.border}` }}>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${bodegas.length + 1}, 1fr)`, borderBottom: `0.5px solid ${C.border}` }}>
             {bodegas.map((b, i) => (
               <button key={b.id} onClick={() => { setTabMp(i); setExpandedMp(null) }} style={{
                 padding: '8px 4px', fontSize: 12,
@@ -258,12 +258,22 @@ function MetodosPagoCard({ tienesSucs, bodegas, tabMp, setTabMp, expandedMp, set
                 color: tabMp === i ? C.textPrimary : C.textMuted,
                 background: tabMp === i ? C.bg : 'transparent',
                 border: 'none',
-                borderRight: i < bodegas.length - 1 ? `0.5px solid ${C.border}` : 'none',
+                borderRight: `0.5px solid ${C.border}`,
                 cursor: 'pointer', fontFamily: 'inherit',
               }}>
                 {b.nombre ?? b.name ?? 'Sucursal'}
               </button>
             ))}
+            <button onClick={() => { setTabMp(bodegas.length); setExpandedMp(null) }} style={{
+              padding: '8px 4px', fontSize: 12,
+              fontWeight: tabMp === bodegas.length ? 700 : 400,
+              color: tabMp === bodegas.length ? C.textPrimary : C.textMuted,
+              background: tabMp === bodegas.length ? C.bg : 'transparent',
+              border: 'none',
+              cursor: 'pointer', fontFamily: 'inherit',
+            }}>
+              Total sucursales
+            </button>
           </div>
         )}
       </div>
@@ -583,11 +593,12 @@ export function DashboardPage() {
     return <div className="flex justify-center py-16"><Spinner className="w-8 h-8" /></div>
   }
 
-  const tienesSucs = bodegas.length > 0
-  const sucActiva  = stats.sucursales[tabMp] ?? null
-  const mpActivos  = tienesSucs
-    ? (stats.mpPorSuc[tabMp] ?? { totalSuc: 0, sorted: [] })
-    : { totalSuc: stats.ventasBrutas, sorted: stats.mpGlobalSorted }
+  const tienesSucs  = bodegas.length > 0
+  const esTotalSucs = tienesSucs && tabMp === bodegas.length
+  const sucActiva   = esTotalSucs ? { nombre: 'sucursales' } : (stats.sucursales[tabMp] ?? null)
+  const mpActivos   = !tienesSucs || esTotalSucs
+    ? { totalSuc: stats.ventasBrutas, sorted: stats.mpGlobalSorted }
+    : (stats.mpPorSuc[tabMp] ?? { totalSuc: 0, sorted: [] })
 
   // ── Mobile ────────────────────────────────────────────────────
   const totalSuc = ventasSuc.reduce((s, v) => s + (+v.total_iva || 0), 0)
