@@ -606,10 +606,10 @@ function GastoModal({ cats, bodegas, config, configComportamiento, personasComis
 
   return createPortal(
     <div translate="no" className="notranslate fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">
+        <div className="shrink-0 flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">
           <div>
             <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
               {gasto ? 'Editar gasto' : 'Nuevo gasto'}
@@ -623,7 +623,7 @@ function GastoModal({ cats, bodegas, config, configComportamiento, personasComis
           </button>
         </div>
 
-        <div className="px-6 py-5 overflow-y-auto space-y-4">
+        <div className="min-h-0 flex-1 px-6 py-5 overflow-y-auto space-y-4">
 
           {/* Fila 1: Monto + A quién se paga (subcategoría) */}
           <div className="grid grid-cols-2 gap-4">
@@ -821,7 +821,7 @@ function GastoModal({ cats, bodegas, config, configComportamiento, personasComis
         </div>
 
         {/* Footer */}
-        <div className="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50">
+        <div className="shrink-0 flex justify-end gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50">
           <button onClick={onClose}
             className="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-100 transition">
             Cancelar
