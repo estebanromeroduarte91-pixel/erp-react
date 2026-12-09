@@ -2,7 +2,7 @@ import { useState, useMemo, Suspense, lazy } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useOrdenesLite, useTraslados, useTrasladosInternos, useActualizarOrden, useEliminarOrden, useBodegas, fetchOrdenCompletaPorId, type OrdenLista } from '@/lib/queries'
 import { useAuth } from '@/context/AuthContext'
-import { soloRutDigits } from '@/lib/rut'
+import { buscarOrdenes } from './buscarOrdenes'
 import { useIsMobile } from '@/lib/useIsMobile'
 import { EstadoBadge } from '@/components/shared/Badge'
 import { Money } from '@/components/shared/Money'
@@ -181,17 +181,8 @@ export function TallerPage() {
     }
 
     if (busqueda.trim()) {
-      const q = busqueda.toLowerCase()
-      const qRut = soloRutDigits(busqueda)
-      r = r.filter(
-        (o) =>
-          `${o.nombre ?? ''} ${o.apellido ?? ''}`.toLowerCase().includes(q) ||
-          String(o.num).includes(q) ||
-          o.modelo?.toLowerCase().includes(q) ||
-          o.tel?.includes(q) ||
-          o.rut?.toLowerCase().includes(q) ||
-          (qRut.length > 0 && soloRutDigits(o.rut ?? '').includes(qRut)),
-      )
+      const ordenadas = [...r].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''))
+      return buscarOrdenes(ordenadas, busqueda)
     } else {
       if (filtroEstado === 'todos') {
         r = r.filter((o) => o.status !== 'Entregado')
