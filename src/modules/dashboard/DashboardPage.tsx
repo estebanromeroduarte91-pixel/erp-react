@@ -479,7 +479,7 @@ export function DashboardPage() {
   const { data: ocs,     isLoading: loadOC } = useOCsEnRango(restarDias(rangoDesde, MARGEN_OC_DIAS), rangoHasta)
   const { data: gastosPeriodo = [] } = useGastosEnRango(desde, hasta)
   const { data: bodegasRaw = [] } = useBodegas()
-  const bodegas = useMemo(() => [...bodegasRaw].sort((a, b) => (b.nombre ?? b.name ?? '').localeCompare(a.nombre ?? a.name ?? '', 'es')), [bodegasRaw])
+  const bodegas = bodegasRaw
   const { data: metodos  = [] } = useMetodosPago()
   const productosSinCosto = useMemo(() => [...new Set((ventas ?? []).flatMap(v => (v.items ?? [])
     .filter(item => item.costo_total == null && item.producto_id)

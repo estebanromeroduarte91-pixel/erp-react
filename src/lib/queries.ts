@@ -1182,7 +1182,15 @@ export function useGuardarBodegas() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (bodegas: Bodega[]) => dbSet(empresaId!, 'bodegas', bodegas),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['bodegas', empresaId] }),
+    // Optimista: al reordenar arrastrando, la lista no vuelve a su orden viejo mientras guarda.
+    onMutate: async (bodegas: Bodega[]) => {
+      await qc.cancelQueries({ queryKey: ['bodegas', empresaId] })
+      const prev = qc.getQueryData(['bodegas', empresaId])
+      qc.setQueryData(['bodegas', empresaId], bodegas)
+      return { prev }
+    },
+    onError: (_e, _b, ctx) => { if (ctx) qc.setQueryData(['bodegas', empresaId], ctx.prev) },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['bodegas', empresaId] }),
   })
 }
 

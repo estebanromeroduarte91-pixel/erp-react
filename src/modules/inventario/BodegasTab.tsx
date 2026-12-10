@@ -70,6 +70,18 @@ export function BodegasTab() {
 
   const limitReached = limits ? (bodegas?.length ?? 0) >= limits.max_sucursales : false
 
+  // El orden de esta lista es el que usa todo el sistema (Dashboard, Taller, POS...).
+  const [arrastrando, setArrastrando] = useState<string | null>(null)
+  const [sobre, setSobre] = useState<string | null>(null)
+  const mover = (desdeId: string, hastaIdx: number) => {
+    const lista = [...(bodegas ?? [])]
+    const desde = lista.findIndex(b => b.id === desdeId)
+    if (desde < 0 || hastaIdx < 0 || hastaIdx >= lista.length || desde === hastaIdx) return
+    const [b] = lista.splice(desde, 1)
+    lista.splice(hastaIdx, 0, b)
+    guardar.mutate(lista)
+  }
+
   const [modal, setModal] = useState<{ open: boolean; id: string | null; form: typeof EMPTY_FORM }>({
     open: false, id: null, form: EMPTY_FORM,
   })
@@ -181,9 +193,31 @@ export function BodegasTab() {
         </div>
       ) : (
         <div className="space-y-3">
-          {(bodegas ?? []).map(b => (
-            <div key={b.id} className="bg-white rounded-xl border border-gray-200 p-4">
+          {(bodegas ?? []).length > 1 && (
+            <p className="text-xs text-gray-400">Arrastra las sucursales para cambiar el orden en que aparecen en todo el sistema.</p>
+          )}
+          {(bodegas ?? []).map((b, i, todas) => (
+            <div key={b.id}
+              draggable
+              onDragStart={e => { setArrastrando(b.id); e.dataTransfer.effectAllowed = 'move' }}
+              onDragOver={e => { e.preventDefault(); if (arrastrando && sobre !== b.id) setSobre(b.id) }}
+              onDragLeave={() => setSobre(s => (s === b.id ? null : s))}
+              onDrop={e => { e.preventDefault(); if (arrastrando) mover(arrastrando, i); setArrastrando(null); setSobre(null) }}
+              onDragEnd={() => { setArrastrando(null); setSobre(null) }}
+              className={`bg-white rounded-xl border p-4 transition ${
+                sobre === b.id && arrastrando !== b.id ? 'border-blue-400 ring-2 ring-blue-100' : 'border-gray-200'
+              } ${arrastrando === b.id ? 'opacity-50' : ''}`}>
               <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  {todas.length > 1 && (
+                    <div className="flex flex-col items-center flex-shrink-0 -my-1">
+                      <button onClick={() => mover(b.id, i - 1)} disabled={i === 0} aria-label="Subir"
+                        className="text-gray-300 hover:text-gray-600 disabled:opacity-30 disabled:hover:text-gray-300 leading-none px-1">▲</button>
+                      <span className="cursor-grab active:cursor-grabbing text-gray-300 select-none text-sm leading-none py-0.5" aria-hidden>⋮⋮</span>
+                      <button onClick={() => mover(b.id, i + 1)} disabled={i === todas.length - 1} aria-label="Bajar"
+                        className="text-gray-300 hover:text-gray-600 disabled:opacity-30 disabled:hover:text-gray-300 leading-none px-1">▼</button>
+                    </div>
+                  )}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-gray-900">{b.nombre ?? b.name}</p>
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
@@ -221,6 +255,7 @@ export function BodegasTab() {
                       </span>
                     )}
                   </div>
+                </div>
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
                   <button onClick={() => abrirEditar(b)} className="text-xs text-blue-600 hover:underline font-medium">Editar</button>
