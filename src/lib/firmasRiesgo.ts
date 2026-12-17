@@ -182,7 +182,7 @@ async function enviarCorreoFirma(empresaId: string, empresaNombre: string, f: Fi
 
   // Firma pedida en el ingreso: este ES el correo de ingreso (no salió al
   // crear la orden), con el mismo mensaje configurado en Notificaciones.
-  const tplIngreso = ({ ...MSG_DEFAULTS, ...(tplsRaw ?? {}) } as MsgTemplates).ingreso_email
+  const tplIngreso = tplsRaw?.ingreso_email || MSG_DEFAULTS.ingreso_email || ''
   const vars: Record<string, string> = {
     nombre: orden.nombre ?? '', modelo: orden.modelo ?? '', orden: num, sucursal,
     horario: formatHorario(branch?.horario) || seg?.horario || '', fecha_estimada: orden.fechaEstimada ?? '',
