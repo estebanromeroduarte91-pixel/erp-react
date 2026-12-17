@@ -968,12 +968,22 @@ export function OrdenModal({ orden, ordenes, onClose, defaultBranchId, prefill, 
           {/* ── Riesgos de la reparación ── */}
           {!isEditing && (
             <section>
-              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Riesgos de la reparación</h4>
-              <p className="text-xs text-gray-400 mb-3">
-                Opcional. Si marcas riesgos, al guardar el cliente los firma en el momento y el correo de ingreso le llega con su firma.
-              </p>
+              {(() => {
+                const n = riesgosElegidos(riesgosMarcados, riesgosExtra).length
+                return (
+                  <div className="flex items-baseline justify-between mb-2.5">
+                    <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Riesgos de la reparación</h4>
+                    <span className={`text-xs ${n ? 'font-semibold text-amber-700' : 'text-gray-400'}`}>
+                      {n ? `${n} ${n === 1 ? 'seleccionado' : 'seleccionados'}` : 'Opcional'}
+                    </span>
+                  </div>
+                )
+              })()}
               <SelectorRiesgos frecuentes={riesgosFrecuentes} marcados={riesgosMarcados} onMarcados={setRiesgosMarcados}
                 extra={riesgosExtra} onExtra={setRiesgosExtra} />
+              <p className="text-xs text-gray-400 mt-2 px-0.5">
+                Si marcas riesgos, el cliente los firma al crear la orden y el correo le llega con su firma.
+              </p>
               {riesgosElegidos(riesgosMarcados, riesgosExtra).length > 0 && !form.rut.trim() && (
                 <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">
                   Falta el RUT del cliente. La firma igual sirve, pero tiene más respaldo con el RUT.
