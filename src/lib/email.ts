@@ -212,6 +212,43 @@ interface IngresoEmailData {
   branchEmail?: string
   fotos?: string[]
   terminos?: string
+  firmaRiesgos?: FirmaRiesgosEmail
+}
+
+interface FirmaRiesgosEmail {
+  riesgos: string[]
+  declaracion: string
+  cliente: string
+  rut?: string
+  firmadoEn: string
+  dispositivo?: string
+  imagenUrl: string
+}
+
+function seccionFirmaRiesgos(f: FirmaRiesgosEmail): string {
+  return `<div style="background:#fffbeb;border-radius:12px;padding:16px 18px;margin-bottom:20px;border:1px solid #fde68a">
+    <table cellpadding="0" cellspacing="0" border="0" style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #fde68a;width:100%"><tr>
+      <td style="width:32px"><table cellpadding="0" cellspacing="0" border="0"><tr><td style="width:32px;height:32px;background:#fef3c7;border-radius:9px;text-align:center;vertical-align:middle"><img src="${ICONS_URL}/checklist.svg" width="15" height="15" alt="" style="display:block;margin:8px auto"></td></tr></table></td>
+      <td style="padding-left:10px"><span style="font-size:11px;font-weight:800;color:#374151;letter-spacing:.7px;text-transform:uppercase">Aceptación de riesgos</span></td>
+      <td style="text-align:right"><span style="font-size:11px;font-weight:700;color:#15803d;background:#dcfce7;border-radius:6px;padding:4px 8px">✓ Firmado</span></td>
+    </tr></table>
+    <p style="font-size:13px;color:#374151;margin:0 0 8px">El cliente fue informado y aceptó los siguientes riesgos de la reparación:</p>
+    <ul style="margin:0 0 12px;padding-left:18px;font-size:13px;color:#111827;line-height:1.6">${f.riesgos.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+    <p style="font-size:12px;color:#6b7280;line-height:1.6;margin:0 0 14px">${esc(f.declaracion)}</p>
+    <table cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#ffffff;border:1px solid #fde68a;border-radius:10px"><tr>
+      <td style="padding:12px 14px;vertical-align:middle">
+        <p style="font-size:11px;color:#6b7280;margin:0 0 2px;text-transform:uppercase;letter-spacing:.5px">Firmado por</p>
+        <p style="font-size:13px;font-weight:600;color:#111827;margin:0 0 8px">${esc(f.cliente)}${f.rut ? ' · RUT ' + esc(f.rut) : ''}</p>
+        <p style="font-size:11px;color:#6b7280;margin:0 0 2px;text-transform:uppercase;letter-spacing:.5px">Fecha y hora</p>
+        <p style="font-size:13px;font-weight:600;color:#111827;margin:0 0 8px">${esc(f.firmadoEn)}</p>
+        ${f.dispositivo ? `<p style="font-size:11px;color:#9ca3af;margin:0">Firmado desde ${esc(f.dispositivo)} · IP registrada</p>` : ''}
+      </td>
+      <td style="width:200px;padding:10px 14px 10px 0;text-align:center;vertical-align:middle">
+        <img src="${f.imagenUrl}" width="190" alt="Firma del cliente" style="display:block;margin:0 auto;max-height:80px;border-bottom:1px solid #d1d5db">
+        <p style="font-size:11px;color:#9ca3af;margin:4px 0 0">Firma del cliente</p>
+      </td>
+    </tr></table>
+  </div>`
 }
 
 export function buildEmailIngreso(d: IngresoEmailData): string {
@@ -256,6 +293,8 @@ export function buildEmailIngreso(d: IngresoEmailData): string {
     ${fotosHtml}
 
     ${terminosHtml}
+
+    ${d.firmaRiesgos ? seccionFirmaRiesgos(d.firmaRiesgos) : ''}
 
     <div style="background:#f0f4ff;border-left:3px solid #3656e6;border-radius:0 10px 10px 0;padding:12px 16px;margin:4px 0 24px">
       <p style="font-size:13px;color:#374151;line-height:1.6;margin:0"><strong>Nota:</strong> Cualquier trabajo adicional será consultado contigo antes de realizarlo.</p>

@@ -19,6 +19,7 @@ import { Spinner } from '@/components/shared/Spinner'
 import type { EstadoOrden, Inspeccion, CheckItem, Producto } from '@/types'
 import { comprimirImagenADataUrl } from '@/lib/imagen'
 import { checklistOrden } from './checklistOrden'
+import { FirmaRiesgosCard } from './FirmaRiesgosCard'
 import { horaReal } from '@/lib/fecha'
 
 const PIPELINE: EstadoOrden[] = ['Chequeo', 'Reparación', 'Listo', 'Entregado']
@@ -1351,6 +1352,8 @@ export function OrdenDetallePage({ num: numProp, onClose }: { num?: string; onCl
               </div>
             </div>
           )}
+
+          <FirmaRiesgosCard orden={o} />
 
           {/* Notificaciones */}
           <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:mt-auto space-y-2">

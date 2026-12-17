@@ -9,6 +9,12 @@ verify_jwt = false
 # limita internamente las rutas permitidas.
 verify_jwt = false
 
+[functions.firma-riesgo-imagen]
+# La firma del cliente se muestra en el correo con una etiqueta <img>, que no
+# puede mandar un JWT. La función solo responde con el token de 64 caracteres
+# del link de firma y solo si esa firma ya está hecha.
+verify_jwt = false
+
 [functions.delivery-solicitud]
 # La llama el formulario público de WordPress (stevedocs.cl/delivery), que no
 # tiene ni debe tener claves de Supabase. Con verificación de JWT el gateway

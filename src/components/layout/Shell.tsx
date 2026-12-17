@@ -5,9 +5,11 @@ import { MobileTabBar } from './MobileTabBar'
 import { PullToRefresh } from './PullToRefresh'
 import { useIsMobile } from '@/lib/useIsMobile'
 import { SubscriptionExpiryBanner } from '@/components/shared/SubscriptionExpiryBanner'
+import { useEnvioCorreosFirmaRiesgo } from '@/lib/firmasRiesgo'
 
 export function Shell({ children }: { children: ReactNode }) {
   const isMobile = useIsMobile()
+  useEnvioCorreosFirmaRiesgo()
 
   if (isMobile) {
     return (
