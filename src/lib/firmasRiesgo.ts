@@ -5,7 +5,9 @@ import { supabase, SUPABASE_URL } from './supabase'
 import { dbGet, dbSet } from './db'
 import { fetchOrdenCompletaPorId } from './queries'
 import { buildEmailIngreso, sendEmail } from './email'
-import type { Bodega, SeguimientoConfig } from '@/types'
+import { MSG_DEFAULTS } from './msgTemplatesDefaults'
+import { formatHorario } from '@/modules/taller/utils'
+import type { Bodega, MsgTemplates, SeguimientoConfig } from '@/types'
 
 // Ver supabase/migrations/20261217120000_firmas_riesgo.sql
 export interface FirmaRiesgo {
@@ -23,6 +25,8 @@ export interface FirmaRiesgo {
   firma_user_agent: string | null
   correo_enviado_en: string | null
   creado_en: string
+  // Pedida al crear la orden: el correo de ingreso sale recién con la firma.
+  con_ingreso: boolean
 }
 
 export const RIESGOS_PREDETERMINADOS = [
@@ -32,6 +36,11 @@ export const RIESGOS_PREDETERMINADOS = [
   'El equipo puede perder su resistencia al agua.',
   'Si el equipo fue reparado antes por otro servicio técnico, puede presentar fallas nuevas.',
 ]
+
+// Los marcados de la lista más los escritos a mano, uno por línea.
+export function riesgosElegidos(marcados: string[], extra: string): string[] {
+  return [...marcados, ...extra.split('\n').map(s => s.trim()).filter(Boolean)]
+}
 
 export function declaracionRiesgos(taller: string): string {
   return `Fui informado de estos riesgos y autorizo la reparación. Entiendo que ${taller || 'el taller'} no se hace responsable si alguno de ellos ocurre.`
@@ -54,7 +63,7 @@ export function dispositivoLegible(ua: string | null): string {
   return nav ? `${so} (${nav})` : so
 }
 
-const COLS = 'token, orden_id, orden_num, cliente, rut, riesgos, declaracion, estado, firmado_en, firma, firma_ip, firma_user_agent, correo_enviado_en, creado_en'
+const COLS = 'token, orden_id, orden_num, cliente, rut, riesgos, declaracion, estado, firmado_en, firma, firma_ip, firma_user_agent, correo_enviado_en, creado_en, con_ingreso'
 
 // La firma vigente de una orden (la última que no está anulada). Mientras
 // esté pendiente se revisa cada 15 s para mostrar la firma apenas el cliente
@@ -92,6 +101,7 @@ export interface NuevaFirmaRiesgo {
   sucursal: string
   logoUrl: string
   riesgos: string[]
+  conIngreso?: boolean
 }
 
 export function useCrearFirmaRiesgo() {
@@ -123,6 +133,7 @@ export function useCrearFirmaRiesgo() {
         logo_url: d.logoUrl || null,
         riesgos: d.riesgos,
         declaracion: declaracionRiesgos(d.taller),
+        con_ingreso: !!d.conIngreso,
       })
       if (error) throw error
       return token
@@ -148,34 +159,49 @@ export function useAnularFirmaRiesgo() {
   })
 }
 
-type FirmaParaCorreo = Pick<FirmaRiesgo, 'token' | 'orden_id' | 'cliente' | 'rut' | 'riesgos' | 'declaracion' | 'firmado_en' | 'firma_user_agent'>
+type FirmaParaCorreo = Pick<FirmaRiesgo, 'token' | 'orden_id' | 'cliente' | 'rut' | 'riesgos' | 'declaracion' | 'firmado_en' | 'firma_user_agent' | 'con_ingreso'>
+const COLS_CORREO = 'token, orden_id, cliente, rut, riesgos, declaracion, firmado_en, firma_user_agent, con_ingreso'
 
 async function enviarCorreoFirma(empresaId: string, empresaNombre: string, f: FirmaParaCorreo): Promise<boolean> {
   const orden = await fetchOrdenCompletaPorId(empresaId, f.orden_id)
   // Sin correo del cliente no hay a quién mandarla: la firma igual queda en la orden.
   if (!orden?.email) return true
 
-  const [segRaw, terminos, bodegasRaw] = await Promise.all([
+  const [segRaw, terminos, bodegasRaw, tplsRaw] = await Promise.all([
     dbGet<SeguimientoConfig | string>(empresaId, 'tp_seg_config'),
     dbGet<string>(empresaId, 'tp_terminos'),
     dbGet<Bodega[] | string>(empresaId, 'bodegas'),
+    dbGet<Partial<MsgTemplates>>(empresaId, 'tp_msg_templates'),
   ])
   const seg = (typeof segRaw === 'string' ? JSON.parse(segRaw) : segRaw) as SeguimientoConfig | null
   const bodegas = (typeof bodegasRaw === 'string' ? JSON.parse(bodegasRaw) : bodegasRaw) as Bodega[] | null
   const branch = bodegas?.find(b => b.id === orden.branchId)
   const num = String(orden.num ?? '')
   const taller = empresaNombre || 'tu taller'
+  const sucursal = branch?.nombre ?? branch?.name ?? taller
+
+  // Firma pedida en el ingreso: este ES el correo de ingreso (no salió al
+  // crear la orden), con el mismo mensaje configurado en Notificaciones.
+  const tplIngreso = ({ ...MSG_DEFAULTS, ...(tplsRaw ?? {}) } as MsgTemplates).ingreso_email
+  const vars: Record<string, string> = {
+    nombre: orden.nombre ?? '', modelo: orden.modelo ?? '', orden: num, sucursal,
+    horario: formatHorario(branch?.horario) || seg?.horario || '', fecha_estimada: orden.fechaEstimada ?? '',
+  }
+  const msgTexto = f.con_ingreso
+    ? tplIngreso.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '')
+    : `Hola *${orden.nombre ?? ''}*,\n\nTe enviamos la copia de tu orden *#${num}* con la aceptación de riesgos que firmaste.\n\nGuarda este correo como respaldo.`
 
   const html = buildEmailIngreso({
     tallerNombre: taller,
     logoUrl: seg?.logoUrl,
-    msgTexto: `Hola *${orden.nombre ?? ''}*,\n\nTe enviamos la copia de tu orden *#${num}* con la aceptación de riesgos que firmaste.\n\nGuarda este correo como respaldo.`,
+    msgTexto,
+    fotos: f.con_ingreso ? orden.photosIngreso : undefined,
     orden: {
       num, modelo: orden.modelo ?? '', color: orden.color, serie: orden.serie, estadoFisico: orden.estadoFisico,
       trabajo: orden.trabajo, nombre: `${orden.nombre ?? ''} ${orden.apellido ?? ''}`.trim(), rut: orden.rut,
       tel: orden.tel, email: orden.email,
     },
-    branchNombre: branch?.nombre ?? branch?.name ?? taller,
+    branchNombre: sucursal,
     branchDir: branch?.direccion,
     branchTel: branch?.tel,
     branchEmail: branch?.email,
@@ -192,23 +218,33 @@ async function enviarCorreoFirma(empresaId: string, empresaNombre: string, f: Fi
       imagenUrl: urlImagenFirma(f.token),
     },
   })
-  const res = await sendEmail(empresaId, orden.email, `Aceptación de riesgos — Orden #OT-${num.padStart(4, '0')}`, html, { notifyError: false })
+  const asunto = f.con_ingreso
+    ? `Orden de trabajo #OT-${num.padStart(4, '0')}`
+    : `Aceptación de riesgos — Orden #OT-${num.padStart(4, '0')}`
+  const res = await sendEmail(empresaId, orden.email, asunto, html, { notifyError: false })
   return res.ok
 }
 
-// Cualquier computador con Pixit abierto revisa cada minuto si hay firmas
-// nuevas sin correo. reclamar_correo_firma_riesgo() deja que solo uno la
-// mande; si el envío falla, se libera para que otro reintente.
+// Cualquier computador con Pixit abierto manda el correo apenas el cliente
+// firma: se entera por Realtime y, por si el aviso se pierde, revisa además
+// cada 30 s. reclamar_correo_firma_riesgo() deja que solo uno lo mande; si el
+// envío falla, se libera para que otro reintente.
 export function useEnvioCorreosFirmaRiesgo() {
   const { empresaId, empresaNombre } = useAuth()
   const qc = useQueryClient()
   useEffect(() => {
     if (!empresaId) return
     let cancelado = false
+    let revisando = false
     const revisar = async () => {
+      if (revisando) return
+      revisando = true
+      try { await revisarUnaVez() } finally { revisando = false }
+    }
+    const revisarUnaVez = async () => {
       const { data, error } = await supabase
         .from('firmas_riesgo')
-        .select('token, orden_id, cliente, rut, riesgos, declaracion, firmado_en, firma_user_agent')
+        .select(COLS_CORREO)
         .eq('empresa_id', empresaId)
         .eq('estado', 'firmado')
         .is('correo_enviado_en', null)
@@ -225,9 +261,22 @@ export function useEnvioCorreosFirmaRiesgo() {
         void qc.invalidateQueries({ queryKey: ['firma-riesgo', empresaId, f.orden_id] })
       }
     }
+    const canal = supabase
+      .channel(`rt-firmas-riesgo-${empresaId}-${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'firmas_riesgo', filter: `empresa_id=eq.${empresaId}` },
+        (payload) => {
+          const fila = payload.new as { orden_id?: string; estado?: string }
+          if (fila.orden_id) void qc.invalidateQueries({ queryKey: ['firma-riesgo', empresaId, fila.orden_id] })
+          if (fila.estado === 'firmado') void revisar()
+        },
+      )
+      .subscribe()
+
     void revisar()
-    const id = setInterval(() => void revisar(), 60_000)
-    return () => { cancelado = true; clearInterval(id) }
+    const id = setInterval(() => void revisar(), 30_000)
+    return () => { cancelado = true; clearInterval(id); void supabase.removeChannel(canal) }
   }, [empresaId, empresaNombre, qc])
 }
 

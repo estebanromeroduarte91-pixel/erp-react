@@ -15,6 +15,8 @@ import { QrFotosModal } from './QrFotosModal'
 import { formatHorario, resolverCategoriaEquipo } from './utils'
 import type { Orden, EstadoOrden, Repuesto, Producto, CheckItem } from '@/types'
 import { comprimirImagenADataUrl } from '@/lib/imagen'
+import { useRiesgosFrecuentes, useCrearFirmaRiesgo, useFirmaRiesgoDeOrden, urlFirmaRiesgo, riesgosElegidos } from '@/lib/firmasRiesgo'
+import { SelectorRiesgos, AccionesLinkFirma } from './riesgosUi'
 
 const ESTADOS_OT: EstadoOrden[] = ['Chequeo', 'Reparación', 'Listo', 'Entregado', 'No reparable']
 
@@ -93,6 +95,12 @@ export function OrdenModal({ orden, ordenes, onClose, defaultBranchId, prefill, 
   const [checkApagado, setCheckApagado] = useState(orden?.checkApagado ?? false)
   const [checkMojado, setCheckMojado] = useState(orden?.checkMojado ?? false)
   const [fotos, setFotos] = useState<string[]>(orden?.photosIngreso ?? [])
+  // Riesgos que el cliente acepta en el mismo ingreso (solo al crear la orden).
+  const { data: riesgosFrecuentes = [] } = useRiesgosFrecuentes()
+  const crearFirma = useCrearFirmaRiesgo()
+  const [riesgosMarcados, setRiesgosMarcados] = useState<string[]>([])
+  const [riesgosExtra, setRiesgosExtra] = useState('')
+  const [firmaIngreso, setFirmaIngreso] = useState<{ token: string; orden: Orden } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -470,8 +478,34 @@ export function OrdenModal({ orden, ordenes, onClose, defaultBranchId, prefill, 
       })
     }
 
+    // Riesgos marcados en el ingreso: se crea el link de firma y el correo de
+    // ingreso espera a la firma (sale una sola vez, con la aceptación incluida).
+    // Si el link no se pudo crear, se manda el correo de ingreso de siempre.
+    const riesgosIngreso = isEditing ? [] : riesgosElegidos(riesgosMarcados, riesgosExtra)
+    let tokenFirma: string | null = null
+    if (riesgosIngreso.length > 0) {
+      const branch = bodegas.find(b => b.id === ordenGuardada.branchId)
+      try {
+        tokenFirma = await crearFirma.mutateAsync({
+          ordenId: ordenGuardada.id,
+          ordenNum: String(ordenGuardada.num ?? ''),
+          cliente: `${form.nombre} ${form.apellido}`.trim(),
+          rut: form.rut,
+          equipo: form.modelo,
+          trabajo: form.trabajo,
+          taller: empresaNombre || 'el taller',
+          sucursal: branch?.nombre ?? branch?.name ?? '',
+          logoUrl: segCfg?.logoUrl ?? '',
+          riesgos: riesgosIngreso,
+          conIngreso: true,
+        })
+      } catch (e) {
+        alert('La orden se guardó, pero no se pudo crear el link de firma de riesgos: ' + (e as Error).message + '\nPuedes pedirla desde la orden.')
+      }
+    }
+
     // Email de ingreso (solo al crear, no al editar)
-    if (!isEditing && form.email && empresaId) {
+    if (!isEditing && form.email && empresaId && !tokenFirma) {
       const tpl = msgTemplates?.ingreso_email
       if (tpl) {
         const num = ordenGuardada.num ?? ''
@@ -515,12 +549,19 @@ export function OrdenModal({ orden, ordenes, onClose, defaultBranchId, prefill, 
 
     if (!isEditing && onCreated) await onCreated(ordenGuardada)
 
-    onClose()
+    // Con riesgos, el modal no se cierra: pasa a la pantalla de firma para
+    // que el cliente firme en el momento.
+    if (tokenFirma) setFirmaIngreso({ token: tokenFirma, orden: ordenGuardada })
+    else onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar la orden. Intenta de nuevo.')
     } finally {
       setGuardando(false)
     }
+  }
+
+  if (firmaIngreso) {
+    return <FirmaEnIngreso token={firmaIngreso.token} orden={firmaIngreso.orden} onClose={onClose} />
   }
 
   return (
@@ -924,6 +965,23 @@ export function OrdenModal({ orden, ordenes, onClose, defaultBranchId, prefill, 
             </div>
           </section>
 
+          {/* ── Riesgos de la reparación ── */}
+          {!isEditing && (
+            <section>
+              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Riesgos de la reparación</h4>
+              <p className="text-xs text-gray-400 mb-3">
+                Opcional. Si marcas riesgos, al guardar el cliente los firma en el momento y el correo de ingreso le llega con su firma.
+              </p>
+              <SelectorRiesgos frecuentes={riesgosFrecuentes} marcados={riesgosMarcados} onMarcados={setRiesgosMarcados}
+                extra={riesgosExtra} onExtra={setRiesgosExtra} />
+              {riesgosElegidos(riesgosMarcados, riesgosExtra).length > 0 && !form.rut.trim() && (
+                <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">
+                  Falta el RUT del cliente. La firma igual sirve, pero tiene más respaldo con el RUT.
+                </p>
+              )}
+            </section>
+          )}
+
           {/* ── Fotos de ingreso ── */}
           <section>
             <div className="flex items-center justify-between mb-3">
@@ -1138,6 +1196,54 @@ function DateField({ label, value, onChange }: {
       <div className="relative cursor-pointer" onClick={() => ref.current?.showPicker?.()}>
         <input ref={ref} type="date" value={value} onChange={(e) => onChange(e.target.value)}
           className="w-full border border-gray-200 rounded-lg px-3 py-2 text-base md:text-sm bg-gray-50 focus:outline-none focus:border-blue-400 cursor-pointer" />
+      </div>
+    </div>
+  )
+}
+
+// Paso que sigue a guardar una orden con riesgos: el cliente firma ahí mismo
+// (en este equipo o escaneando el QR) y la pantalla avisa sola cuando firmó.
+function FirmaEnIngreso({ token, orden, onClose }: { token: string; orden: Orden; onClose: () => void }) {
+  const { data: firma } = useFirmaRiesgoDeOrden(orden.id)
+  const firmado = firma?.token === token && firma.estado === 'firmado'
+  const num = String(orden.num ?? '').padStart(4, '0')
+
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col max-h-[90vh] overflow-y-auto">
+        <div className="px-6 pt-5 pb-4 border-b border-gray-100">
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Orden #{num} creada</p>
+          <p className="text-lg font-semibold text-gray-900">
+            {firmado ? 'Riesgos aceptados' : 'Falta la firma del cliente'}
+          </p>
+        </div>
+        <div className="px-6 py-5 space-y-4">
+          {firmado ? (
+            <div className="px-4 py-3 rounded-xl bg-green-50 border border-green-200">
+              <p className="text-sm font-semibold text-green-800">✓ {firma.cliente} firmó la aceptación de riesgos</p>
+              <p className="text-xs text-green-700 mt-1">
+                {orden.email ? `El correo de ingreso con su firma va camino a ${orden.email}.` : 'La orden no tiene correo: la firma queda guardada en la orden.'}
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm text-gray-600">
+                Pásale el equipo al cliente con <strong>Firmar aquí</strong>, o que escanee el QR con su celular.
+                Esta pantalla se actualiza sola cuando firme.
+              </p>
+              <AccionesLinkFirma link={urlFirmaRiesgo(token)} tel={orden.tel} nombre={orden.nombre} modelo={orden.modelo} qrVisible />
+              <p className="text-[11px] text-gray-400">
+                Si cierras ahora, el link sigue vigente en la orden. El correo de ingreso se envía cuando el cliente firme.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="flex justify-end px-6 py-4 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
+          <button onClick={onClose}
+            className={`px-5 py-2 text-sm font-semibold rounded-lg transition ${firmado ? 'text-white bg-blue-600 hover:bg-blue-700' : 'text-gray-600 border border-gray-200 bg-white hover:bg-gray-50'}`}>
+            {firmado ? 'Listo' : 'Cerrar, firma después'}
+          </button>
+        </div>
       </div>
     </div>
   )
